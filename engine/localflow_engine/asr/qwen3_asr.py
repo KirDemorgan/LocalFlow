@@ -123,10 +123,12 @@ class Qwen3AsrEngine:
             data = json.loads(resp.read())
         raw = data["choices"][0]["message"]["content"]
 
-        if forced_name:
-            return AsrResult(text=raw.strip(), language=language_hint or "",
-                             avg_confidence=None, duration_sec=duration)
+        # llama-server returns the assistant prefill as part of the content,
+        # so the forced-language reply still carries the "language X<asr_text>"
+        # prefix and goes through the same parser.
         language, text = _parse_output(raw)
+        if forced_name:
+            language = language_hint or language
         return AsrResult(text=text, language=language,
                          avg_confidence=None, duration_sec=duration)
 

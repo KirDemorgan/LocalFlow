@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import type { ModelInfo } from './Models'
 
-const RECOMMENDED_ASR = 'whisper-large-v3-turbo'
+const RECOMMENDED_ASR_CUDA = 'qwen3-asr-1.7b'
+const RECOMMENDED_ASR_CPU = 'whisper-large-v3-turbo'
 
 export function Onboarding({
   hotkeyLabel,
@@ -12,24 +13,31 @@ export function Onboarding({
 }): React.JSX.Element {
   const [step, setStep] = useState(0)
   const [models, setModels] = useState<ModelInfo[]>([])
+  const [device, setDevice] = useState<'cuda' | 'cpu'>('cpu')
   const [progress, setProgress] = useState<{ percent: number } | null>(null)
   const [practiceText, setPracticeText] = useState('')
   const [practiceDone, setPracticeDone] = useState(false)
 
+  const recommendedId = device === 'cuda' ? RECOMMENDED_ASR_CUDA : RECOMMENDED_ASR_CPU
+  const recommendedIdRef = useRef(recommendedId)
+  recommendedIdRef.current = recommendedId
+
   useEffect(() => {
     window.localflow.onModelList((m) => setModels(m as ModelInfo[]))
+    window.localflow.onEngineStatus((s) => setDevice((s as { device: 'cuda' | 'cpu' }).device))
     window.localflow.onDownloadProgress((raw) => {
       const p = raw as { model_id: string; percent: number }
-      if (p.model_id === RECOMMENDED_ASR) setProgress({ percent: p.percent })
+      if (p.model_id === recommendedIdRef.current) setProgress({ percent: p.percent })
     })
     window.localflow.onDictationResult((r) => {
       setPracticeText((r as { formatted: string }).formatted)
       setPracticeDone(true)
     })
     void window.localflow.listModels().then((m) => setModels(m as ModelInfo[]))
+    void window.localflow.requestEngineStatus()
   }, [])
 
-  const recommended = models.find((m) => m.id === RECOMMENDED_ASR)
+  const recommended = models.find((m) => m.id === recommendedId)
   const asrReady = models.some((m) => m.category === 'asr' && m.state === 'active')
 
   const steps: React.JSX.Element[] = [
@@ -65,12 +73,16 @@ export function Onboarding({
       ) : (
         <>
           <p style={muted}>
-            Для распознавания нужна модель (~1.6 ГБ, скачивается один раз). Рекомендуем Whisper
-            Large v3 Turbo — хорошо понимает русский с английскими терминами.
+            Для распознавания нужна модель (~
+            {((recommended?.size_bytes ?? 1.7e9) / 1e9).toFixed(1)} ГБ, скачивается один раз).
+            Рекомендуем {recommended?.name ?? 'модель'} —{' '}
+            {device === 'cuda'
+              ? 'лучшее качество русского с английскими терминами, словарь работает прямо в распознавании.'
+              : 'хорошо понимает русский с английскими терминами.'}
           </p>
           <button
             style={btnPrimary}
-            onClick={() => window.localflow.downloadModel(RECOMMENDED_ASR)}
+            onClick={() => window.localflow.downloadModel(recommendedId)}
           >
             Скачать модель
           </button>
