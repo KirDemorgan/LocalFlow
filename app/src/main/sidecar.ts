@@ -36,6 +36,7 @@ export interface SidecarEvents {
   modelList: (models: ModelInfo[]) => void
   downloadProgress: (progress: DownloadProgress) => void
   modelError: (error: ModelError) => void
+  dictionaryList: (terms: unknown[]) => void
   connected: () => void
   disconnected: () => void
 }
@@ -139,6 +140,9 @@ export class Sidecar extends EventEmitter {
         break
       case 'model.error':
         this.emit('modelError', ModelErrorSchema.parse(payload))
+        break
+      case 'dictionary.list':
+        this.emit('dictionaryList', (payload.terms as unknown[]) ?? [])
         break
       case 'engine.status':
         this.emit('status', EngineStatusSchema.parse(payload))

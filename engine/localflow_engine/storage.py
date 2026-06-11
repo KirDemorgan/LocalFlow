@@ -81,5 +81,25 @@ class Storage:
             (limit,)).fetchall()
         return [r[0] for r in rows]
 
+    def list_terms(self) -> list[dict]:
+        rows = self._conn.execute(
+            "SELECT term, usage_count, created_at FROM dictionary "
+            "ORDER BY created_at DESC").fetchall()
+        return [{"term": r[0], "usage_count": r[1], "created_at": r[2]}
+                for r in rows]
+
+    def add_term(self, term: str) -> None:
+        term = term.strip()
+        if not term:
+            return
+        self._conn.execute(
+            "INSERT OR IGNORE INTO dictionary (term, created_at) VALUES (?, ?)",
+            (term, datetime.now(timezone.utc).isoformat()))
+        self._conn.commit()
+
+    def remove_term(self, term: str) -> None:
+        self._conn.execute("DELETE FROM dictionary WHERE term = ?", (term,))
+        self._conn.commit()
+
     def close(self) -> None:
         self._conn.close()

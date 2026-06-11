@@ -25,6 +25,8 @@ class ModelSpec:
     repo_id: str
     size_bytes: int
     languages: str
+    category: str = "asr"
+    file_pattern: str | None = None
 
 
 def load_specs() -> dict[str, ModelSpec]:
@@ -34,7 +36,9 @@ def load_specs() -> dict[str, ModelSpec]:
         specs[m["id"]] = ModelSpec(
             id=m["id"], name=m["name"], description=m["description"],
             engine=m["engine"], repo_id=m["repo_id"],
-            size_bytes=m["size_bytes"], languages=m["languages"])
+            size_bytes=m["size_bytes"], languages=m["languages"],
+            category=m.get("category", "asr"),
+            file_pattern=m.get("file_pattern"))
     return specs
 
 
@@ -42,12 +46,17 @@ def _repo_dir(spec: ModelSpec) -> Path:
     return models_dir() / f"models--{spec.repo_id.replace('/', '--')}"
 
 
+def _allow_patterns(spec: ModelSpec) -> list[str] | None:
+    return [spec.file_pattern] if spec.file_pattern else None
+
+
 def local_snapshot(spec: ModelSpec) -> Path | None:
     from huggingface_hub import snapshot_download
 
     try:
         path = snapshot_download(spec.repo_id, cache_dir=str(models_dir()),
-                                 local_files_only=True)
+                                 local_files_only=True,
+                                 allow_patterns=_allow_patterns(spec))
         return Path(path)
     except Exception:
         return None
@@ -70,7 +79,8 @@ def download_blocking(model_id: str) -> None:
     from huggingface_hub import snapshot_download
 
     spec = load_specs()[model_id]
-    snapshot_download(spec.repo_id, cache_dir=str(models_dir()))
+    snapshot_download(spec.repo_id, cache_dir=str(models_dir()),
+                      allow_patterns=_allow_patterns(spec))
 
 
 def delete(spec: ModelSpec) -> None:
@@ -105,3 +115,20 @@ def create_engine(model_id: str, device: str):
         )
         return engine
     raise ValueError(f"unknown engine: {spec.engine}")
+
+
+def create_formatter(model_id: str, device: str):
+    from ..formatter.llm_formatter import LlmFormatter
+
+    spec = load_specs().get(model_id)
+    if spec is None or spec.category != "formatter":
+        raise ValueError(f"unknown formatter model: {model_id}")
+    snapshot = local_snapshot(spec)
+    if snapshot is None:
+        raise RuntimeError(f"formatter model not downloaded: {model_id}")
+    ggufs = sorted(snapshot.rglob("*.gguf"))
+    if not ggufs:
+        raise RuntimeError(f"no gguf file in snapshot of {model_id}")
+    formatter = LlmFormatter(model_id)
+    formatter.load(ggufs[0], device)
+    return formatter

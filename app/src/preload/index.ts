@@ -22,7 +22,14 @@ const api = {
   activateModel: (id: string) => ipcRenderer.send('models:activate', id),
   deleteModel: (id: string) => ipcRenderer.send('models:delete', id),
   cancelDownload: (id: string) => ipcRenderer.send('models:cancelDownload', id),
+  deactivateFormatter: () => ipcRenderer.send('models:deactivate'),
   openModelsFolder: () => ipcRenderer.send('models:openFolder'),
+  listDictionary: (): Promise<unknown[]> => ipcRenderer.invoke('dict:list'),
+  addTerm: (term: string) => ipcRenderer.send('dict:add', term),
+  removeTerm: (term: string) => ipcRenderer.send('dict:remove', term),
+  onDictionaryList: (cb: (terms: unknown[]) => void) => {
+    ipcRenderer.on('dict:list', (_e, terms: unknown[]) => cb(terms))
+  },
   onModelList: (cb: (models: unknown[]) => void) => {
     ipcRenderer.on('models:list', (_e, models: unknown[]) => cb(models))
   },

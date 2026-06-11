@@ -29,6 +29,30 @@
       "size_bytes": 1500000000,
       "languages": "ru, en + 97",
       "min_device": "cpu"
+    },
+    {
+      "id": "fmt-qwen3-1.7b",
+      "name": "Qwen3 1.7B — форматтер",
+      "description": "Пунктуация, абзацы, голосовые команды, термины латиницей. Включает умное форматирование текста.",
+      "category": "formatter",
+      "engine": "llama_cpp",
+      "repo_id": "unsloth/Qwen3-1.7B-GGUF",
+      "file_pattern": "Qwen3-1.7B-Q4_K_M.gguf",
+      "size_bytes": 1120000000,
+      "languages": "ru, en",
+      "min_device": "cpu"
+    },
+    {
+      "id": "fmt-qwen3-4b",
+      "name": "Qwen3 4B — форматтер",
+      "description": "Качественнее следует правилам русской пунктуации, требует больше памяти.",
+      "category": "formatter",
+      "engine": "llama_cpp",
+      "repo_id": "unsloth/Qwen3-4B-Instruct-2507-GGUF",
+      "file_pattern": "*Q4_K_M.gguf",
+      "size_bytes": 2500000000,
+      "languages": "ru, en",
+      "min_device": "cpu"
     }
   ]
 }

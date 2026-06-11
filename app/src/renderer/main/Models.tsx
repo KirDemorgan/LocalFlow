@@ -3,6 +3,7 @@ import React, { useEffect, useState } from 'react'
 export interface ModelInfo {
   id: string
   name: string
+  category: 'asr' | 'formatter'
   description: string
   languages: string
   size_bytes: number
@@ -63,7 +64,24 @@ export function Models(): React.JSX.Element {
         </div>
       )}
       {models.length === 0 && <span style={{ color: '#9b96b8' }}>Загружаю список…</span>}
-      {models.map((m) => {
+      {(['asr', 'formatter'] as const).map((cat) =>
+        models.some((m) => m.category === cat) ? (
+          <div key={cat}>
+            <h3 style={sectionTitle}>
+              {cat === 'asr' ? 'Распознавание речи' : 'Форматирование текста'}
+            </h3>
+            {models.filter((m) => m.category === cat).map(renderModel)}
+          </div>
+        ) : null
+      )}
+      <p style={{ color: '#9b96b8', fontSize: 12 }}>
+        Qwen3-ASR (лучшее распознавание русско-английской смеси) и GigaAM-v3 (лучший чисто русский)
+        появятся в каталоге следующими.
+      </p>
+    </div>
+  )
+
+  function renderModel(m: ModelInfo): React.JSX.Element {
         const p = progress[m.id]
         const isActivating = activating === m.id
         return (
@@ -102,12 +120,17 @@ export function Models(): React.JSX.Element {
                         window.localflow.activateModel(m.id)
                       }}
                     >
-                      Активировать
+                      {m.category === 'formatter' ? 'Включить' : 'Активировать'}
                     </button>
                     <button style={btn} onClick={() => window.localflow.deleteModel(m.id)}>
                       Удалить
                     </button>
                   </>
+                )}
+                {m.state === 'active' && m.category === 'formatter' && (
+                  <button style={btn} onClick={() => window.localflow.deactivateFormatter()}>
+                    Отключить
+                  </button>
                 )}
               </div>
             </div>
@@ -125,15 +148,14 @@ export function Models(): React.JSX.Element {
             )}
           </div>
         )
-      })}
-      <p style={{ color: '#9b96b8', fontSize: 12 }}>
-        Qwen3-ASR (лучшее распознавание русско-английской смеси) и GigaAM-v3 (лучший чисто русский)
-        появятся в каталоге следующими.
-      </p>
-    </div>
-  )
+  }
 }
 
+const sectionTitle: React.CSSProperties = {
+  fontSize: 13,
+  color: '#c9c4e4',
+  margin: '20px 0 10px'
+}
 const card: React.CSSProperties = {
   background: '#1c1930',
   border: '1px solid #2a2740',

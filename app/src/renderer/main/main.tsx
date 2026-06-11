@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Models } from './Models'
+import { Dictionary } from './Dictionary'
 
 interface EngineStatus {
   device: 'cuda' | 'cpu'
@@ -22,7 +23,7 @@ interface DictationError {
   message: string
 }
 
-type Tab = 'home' | 'models'
+type Tab = 'home' | 'models' | 'dictionary'
 
 function App(): React.JSX.Element {
   const [tab, setTab] = useState<Tab>('home')
@@ -59,9 +60,16 @@ function App(): React.JSX.Element {
         <button style={tab === 'models' ? tabActive : tabBtn} onClick={() => setTab('models')}>
           Модели
         </button>
+        <button
+          style={tab === 'dictionary' ? tabActive : tabBtn}
+          onClick={() => setTab('dictionary')}
+        >
+          Словарь
+        </button>
       </div>
 
       {tab === 'models' && <Models />}
+      {tab === 'dictionary' && <Dictionary />}
 
       {tab === 'home' && (
         <>

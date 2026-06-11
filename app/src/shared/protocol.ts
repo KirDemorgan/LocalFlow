@@ -46,6 +46,7 @@ export type EngineStatus = z.infer<typeof EngineStatusSchema>
 export const ModelInfoSchema = z.object({
   id: z.string(),
   name: z.string(),
+  category: z.enum(['asr', 'formatter']),
   description: z.string(),
   languages: z.string(),
   size_bytes: z.number(),

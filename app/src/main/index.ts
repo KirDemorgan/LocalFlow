@@ -128,6 +128,14 @@ async function bootstrap(): Promise<void> {
   ipcMain.on('models:cancelDownload', (_e, modelId: string) =>
     sidecar.send('model.download.cancel', { model_id: modelId })
   )
+  ipcMain.on('models:deactivate', () => sidecar.send('model.deactivate'))
+  ipcMain.handle('dict:list', async () => {
+    const response = await sidecar.request('dictionary.list')
+    return response.terms
+  })
+  ipcMain.on('dict:add', (_e, term: string) => sidecar.send('dictionary.add', { term }))
+  ipcMain.on('dict:remove', (_e, term: string) => sidecar.send('dictionary.remove', { term }))
+  sidecar.on('dictionaryList', (terms) => sendToAll('dict:list', terms))
   ipcMain.on('models:openFolder', () => {
     // Must match models_dir() in engine/localflow_engine/config.py
     const dir = join(app.getPath('appData'), 'LocalFlow', 'models')

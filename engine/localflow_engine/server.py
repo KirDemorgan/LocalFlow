@@ -12,6 +12,8 @@ import time
 from .asr.base import AsrEngine
 from .audio import Recorder, duration_sec
 from .config import EngineConfig
+from .formatter import dictionary as dictionary_enforcer
+from .formatter import guard
 from .formatter.rules import apply_basic_rules
 from .models import registry
 from .protocol import (
@@ -36,6 +38,7 @@ class EngineServer:
         self.device = config.resolve_device()
         self.state = "loading"
         self.engine: AsrEngine | None = None
+        self.formatter = None
         self.storage = Storage()
         self.recorder: Recorder | None = None
         self._ws = None
@@ -54,6 +57,23 @@ class EngineServer:
             log.exception("model load failed")
             self.state = "error"
         await self._send_status()
+        if self.config.fmt_model and self.formatter is None:
+            await self._load_formatter(self.config.fmt_model)
+
+    async def _load_formatter(self, model_id: str) -> bool:
+        try:
+            self.formatter = await asyncio.to_thread(
+                registry.create_formatter, model_id, self.device)
+            self.config = self.config.model_copy(update={"fmt_model": model_id})
+            await self._send_status()
+            return True
+        except Exception as exc:
+            log.exception("formatter load failed: %s", model_id)
+            self.config = self.config.model_copy(update={"fmt_model": None})
+            await self._send("model.error",
+                             {"model_id": model_id, "message": str(exc)})
+            await self._send_status()
+            return False
 
     def _create_engine_with_fallback(self) -> AsrEngine:
         if self.device == "cuda":
@@ -117,22 +137,39 @@ class EngineServer:
             asyncio.ensure_future(self._activate_model(message.payload["model_id"]))
         elif message.type == "model.delete":
             await self._delete_model(message.payload["model_id"])
+        elif message.type == "model.deactivate":
+            await self._deactivate_formatter()
+        elif message.type == "dictionary.list":
+            await self._send("dictionary.list",
+                             {"terms": self.storage.list_terms()}, id_=message.id)
+        elif message.type == "dictionary.add":
+            self.storage.add_term(message.payload["term"])
+            await self._send("dictionary.list", {"terms": self.storage.list_terms()})
+        elif message.type == "dictionary.remove":
+            self.storage.remove_term(message.payload["term"])
+            await self._send("dictionary.list", {"terms": self.storage.list_terms()})
         else:
             log.warning("unknown message type: %s", message.type)
 
     def _model_list(self) -> list[dict]:
         models = []
         for spec in registry.load_specs().values():
+            if spec.category == "formatter":
+                is_active = (spec.id == self.config.fmt_model
+                             and self.formatter is not None)
+            else:
+                is_active = (spec.id == self.config.asr_model
+                             and self.state == "ready")
             if spec.id in self._downloads:
                 state = "downloading"
-            elif spec.id == self.config.asr_model and self.state == "ready":
+            elif is_active:
                 state = "active"
             elif registry.is_downloaded(spec):
                 state = "downloaded"
             else:
                 state = "not_downloaded"
             models.append({
-                "id": spec.id, "name": spec.name,
+                "id": spec.id, "name": spec.name, "category": spec.category,
                 "description": spec.description, "languages": spec.languages,
                 "size_bytes": spec.size_bytes, "state": state,
             })
@@ -180,6 +217,17 @@ class EngineServer:
                 "model_id": model_id,
                 "message": "cannot switch model while dictating"})
             return
+        spec = registry.load_specs().get(model_id)
+        if spec is None:
+            return
+        if spec.category == "formatter":
+            if model_id == self.config.fmt_model and self.formatter is not None:
+                return
+            self.formatter = None
+            if await self._load_formatter(model_id):
+                self.config.save()
+            await self._broadcast_models()
+            return
         if model_id == self.config.asr_model and self.state == "ready":
             return
         old_engine, self.engine = self.engine, None
@@ -191,11 +239,20 @@ class EngineServer:
             self.config.save()
         await self._broadcast_models()
 
+    async def _deactivate_formatter(self) -> None:
+        if self.formatter is not None:
+            self.formatter.unload()
+        self.formatter = None
+        self.config = self.config.model_copy(update={"fmt_model": None})
+        self.config.save()
+        await self._send_status()
+        await self._broadcast_models()
+
     async def _delete_model(self, model_id: str) -> None:
         spec = registry.load_specs().get(model_id)
         if spec is None or model_id in self._downloads:
             return
-        if model_id == self.config.asr_model:
+        if model_id in (self.config.asr_model, self.config.fmt_model):
             await self._send("model.error", {
                 "model_id": model_id,
                 "message": "cannot delete the active model"})
@@ -272,19 +329,43 @@ class EngineServer:
             raise NoSpeechError()
 
         fmt_start = time.perf_counter()
-        formatted = apply_basic_rules(asr.text)
+        formatted, guard_fallback = self._format(asr.text, vocabulary)
         fmt_ms = int((time.perf_counter() - fmt_start) * 1000)
 
         dictation_id = self.storage.add_dictation(
             raw=asr.text, formatted=formatted, language=asr.language,
             duration_sec=asr.duration_sec, asr_model=self.config.asr_model,
-            fmt_model=self.config.fmt_model, guard_fallback=False,
+            fmt_model=self.config.fmt_model, guard_fallback=guard_fallback,
             asr_ms=asr_ms, fmt_ms=fmt_ms)
 
         return DictationResultPayload(
             dictation_id=dictation_id, raw=asr.text, formatted=formatted,
             language=asr.language, duration_sec=asr.duration_sec,
-            asr_ms=asr_ms, fmt_ms=fmt_ms, guard_fallback=False)
+            asr_ms=asr_ms, fmt_ms=fmt_ms, guard_fallback=guard_fallback)
+
+    def _format(self, raw: str, vocabulary: list[str]) -> tuple[str, bool]:
+        formatted: str | None = None
+        guard_fallback = False
+        if self.formatter is not None and self.formatter.loaded:
+            # Guard compares against the dictionary-enforced raw text so that
+            # legitimate term replacements are not counted as lost words.
+            raw_for_guard = dictionary_enforcer.enforce(raw, vocabulary)
+            try:
+                candidate = self.formatter.format(
+                    raw, dictionary=vocabulary,
+                    remove_fillers=self.config.remove_fillers)
+                if candidate and guard.is_acceptable(raw_for_guard, candidate):
+                    formatted = candidate
+                else:
+                    guard_fallback = True
+                    log.warning("guard rejected LLM output (%d -> %d chars)",
+                                len(raw), len(candidate))
+            except Exception:
+                guard_fallback = True
+                log.exception("LLM formatting failed")
+        if formatted is None:
+            formatted = apply_basic_rules(raw)
+        return dictionary_enforcer.enforce(formatted, vocabulary), guard_fallback
 
     def _cancel_recording(self) -> None:
         if self.recorder is not None:
