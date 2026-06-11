@@ -43,6 +43,7 @@ function App(): React.JSX.Element {
   const [stats, setStats] = useState<Stats | null>(null)
   const [hotkeyLabel, setHotkeyLabel] = useState('F9')
   const [onboardingDone, setOnboardingDone] = useState<boolean | null>(null)
+  const [modelNames, setModelNames] = useState<Record<string, string>>({})
   const [dictations, setDictations] = useState<Dictation[]>([])
   const [lastError, setLastError] = useState<DictationError | null>(null)
 
@@ -63,6 +64,14 @@ function App(): React.JSX.Element {
       if (e.code !== 'too_short' && e.code !== 'no_speech') setLastError(e)
     })
     window.localflow.onAppConfig((c) => setHotkeyLabel((c as { hotkeyLabel: string }).hotkeyLabel))
+    const namesFrom = (models: unknown[]): void =>
+      setModelNames(
+        Object.fromEntries(
+          (models as { id: string; name: string }[]).map((m) => [m.id, m.name])
+        )
+      )
+    window.localflow.onModelList(namesFrom)
+    void window.localflow.listModels().then(namesFrom)
     void window.localflow.requestEngineStatus()
     void window.localflow.getSettings().then((raw) => {
       const c = raw as { hotkeyLabel: string; onboardingDone: boolean }
@@ -126,19 +135,11 @@ function App(): React.JSX.Element {
           <StatCard label="Серия дней" value={`${stats.streak_days} 🔥`} />
         </div>
       )}
-      <div style={card}>
-        <h3 style={h3}>Движок</h3>
-        {status ? (
-          <div style={{ display: 'flex', gap: 24 }}>
-            <Stat label="Состояние" value={status.state} />
-            <Stat label="Устройство" value={status.device.toUpperCase()} />
-            <Stat label="ASR" value={status.asr_model ?? '—'} />
-            <Stat label="Форматтер" value={status.fmt_model ?? 'правила'} />
-          </div>
-        ) : (
-          <span style={{ color: '#9b96b8' }}>Подключение к движку…</span>
-        )}
-      </div>
+      <EngineTiles
+        status={status}
+        modelNames={modelNames}
+        onOpenModels={() => setTab('models')}
+      />
 
       {lastError && (
         <div style={{ ...card, borderColor: '#b3404a' }}>
@@ -168,11 +169,136 @@ function App(): React.JSX.Element {
   )
 }
 
-function Stat({ label, value }: { label: string; value: string }): React.JSX.Element {
+const STATE_COLORS: Record<string, string> = {
+  ready: '#4ade80',
+  recording: '#e84142',
+  processing: '#f0a500',
+  loading: '#f0a500',
+  error: '#e84142'
+}
+
+function EngineTiles({
+  status,
+  modelNames,
+  onOpenModels
+}: {
+  status: EngineStatus | null
+  modelNames: Record<string, string>
+  onOpenModels: () => void
+}): React.JSX.Element {
+  const badgeColor = status ? (STATE_COLORS[status.state] ?? '#9b96b8') : '#9b96b8'
+  const asrName = status?.asr_model ? (modelNames[status.asr_model] ?? status.asr_model) : '—'
+  const fmtName = status?.fmt_model ? (modelNames[status.fmt_model] ?? status.fmt_model) : null
+
   return (
-    <div>
-      <div style={{ color: '#9b96b8', fontSize: 12 }}>{label}</div>
-      <div style={{ fontSize: 15, marginTop: 2 }}>{value}</div>
+    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 16 }}>
+      <EngineTile
+        icon="🎙"
+        iconBg="#2a2354"
+        badgeColor={badgeColor}
+        label="Распознавание"
+        title={status ? asrName : 'Подключение…'}
+        subtitle={status ? (status.device === 'cuda' ? 'CUDA' : 'CPU') : ''}
+        onClick={onOpenModels}
+      />
+      <EngineTile
+        icon="✨"
+        iconBg={fmtName ? '#2a2354' : '#241f3d'}
+        badgeColor={fmtName ? badgeColor : undefined}
+        label="Форматирование"
+        title={fmtName ?? 'Правила'}
+        subtitle={fmtName ? 'LLM включена' : 'LLM выключена — включить'}
+        subtitleColor={fmtName ? undefined : '#f0a500'}
+        onClick={onOpenModels}
+      />
+    </div>
+  )
+}
+
+function EngineTile({
+  icon,
+  iconBg,
+  badgeColor,
+  label,
+  title,
+  subtitle,
+  subtitleColor,
+  onClick
+}: {
+  icon: string
+  iconBg: string
+  badgeColor?: string
+  label: string
+  title: string
+  subtitle: string
+  subtitleColor?: string
+  onClick: () => void
+}): React.JSX.Element {
+  const [hover, setHover] = useState(false)
+  return (
+    <div
+      onClick={onClick}
+      onMouseEnter={() => setHover(true)}
+      onMouseLeave={() => setHover(false)}
+      style={{
+        ...card,
+        marginBottom: 0,
+        padding: '14px 16px',
+        display: 'flex',
+        gap: 12,
+        alignItems: 'center',
+        cursor: 'pointer',
+        borderColor: hover ? '#3a3654' : '#2a2740',
+        transition: 'border-color 0.15s ease'
+      }}
+    >
+      <div style={{ position: 'relative', flexShrink: 0 }}>
+        <div
+          style={{
+            width: 38,
+            height: 38,
+            borderRadius: 10,
+            background: iconBg,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            fontSize: 18
+          }}
+        >
+          {icon}
+        </div>
+        {badgeColor && (
+          <span
+            style={{
+              position: 'absolute',
+              right: -2,
+              bottom: -2,
+              width: 11,
+              height: 11,
+              borderRadius: 6,
+              background: badgeColor,
+              border: '2px solid #14121f'
+            }}
+          />
+        )}
+      </div>
+      <div style={{ minWidth: 0 }}>
+        <div style={{ color: '#9b96b8', fontSize: 11 }}>{label}</div>
+        <div
+          style={{
+            fontSize: 14,
+            whiteSpace: 'nowrap',
+            overflow: 'hidden',
+            textOverflow: 'ellipsis'
+          }}
+        >
+          {title}
+        </div>
+        <div style={{ color: subtitleColor ?? '#9b96b8', fontSize: 11, marginTop: 2 }}>
+          {subtitle}
+        </div>
+      </div>
+      <span style={{ marginLeft: 'auto', color: '#9b96b8', fontSize: 14 }}>›</span>
     </div>
   )
 }
