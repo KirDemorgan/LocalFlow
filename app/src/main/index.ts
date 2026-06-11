@@ -1,0 +1,126 @@
+import { app, BrowserWindow, ipcMain } from 'electron'
+import { Sidecar } from './sidecar'
+import { HotkeyService } from './hotkeys'
+import { TrayController } from './tray'
+import { Win32Inserter } from './inserter/win32'
+import { createMainWindow, createOverlayWindow, positionOverlay } from './windows'
+import type { TextInserter } from './inserter/types'
+
+const gotLock = app.requestSingleInstanceLock()
+if (!gotLock) {
+  app.quit()
+} else {
+  void bootstrap()
+}
+
+async function bootstrap(): Promise<void> {
+  await app.whenReady()
+  globalThis.localflowQuitting = false
+
+  const sidecar = new Sidecar()
+  const hotkeys = new HotkeyService()
+  const inserter: TextInserter = new Win32Inserter()
+
+  const overlay = createOverlayWindow()
+  const mainWindow = createMainWindow()
+
+  const tray = new TrayController({
+    onOpen: () => {
+      mainWindow.show()
+      mainWindow.focus()
+    },
+    onTogglePause: (paused) => hotkeys.setPaused(paused)
+  })
+
+  const sendToAll = (channel: string, ...args: unknown[]): void => {
+    for (const win of BrowserWindow.getAllWindows()) {
+      if (!win.isDestroyed()) win.webContents.send(channel, ...args)
+    }
+  }
+
+  let lastDictationApp: string | null = null
+
+  hotkeys.on('start', (mode) => {
+    lastDictationApp = inserter.getActiveAppName()
+    positionOverlay(overlay)
+    overlay.showInactive()
+    sendToAll('overlay:state', 'recording')
+    sidecar.send('recording.start', { mode })
+    tray.setState('recording')
+  })
+
+  hotkeys.on('stop', () => {
+    sendToAll('overlay:state', 'processing')
+    sidecar.send('recording.stop')
+    tray.setState('processing')
+  })
+
+  hotkeys.on('cancel', () => {
+    sidecar.send('recording.cancel')
+    overlay.hide()
+    sendToAll('overlay:state', 'hidden')
+    tray.setState('idle')
+  })
+
+  sidecar.on('level', (rms) => {
+    if (overlay.isVisible()) overlay.webContents.send('overlay:level', rms)
+  })
+
+  sidecar.on('result', (result) => {
+    hotkeys.reset()
+    overlay.hide()
+    sendToAll('overlay:state', 'hidden')
+    tray.setState('idle')
+    void inserter
+      .insert(result.formatted)
+      .then(() => {
+        if (lastDictationApp) {
+          sidecar.send('dictation.annotate', {
+            dictation_id: result.dictation_id,
+            app_name: lastDictationApp
+          })
+        }
+      })
+      .catch((err) => console.error('[inserter] failed', err))
+    sendToAll('dictation:result', result)
+  })
+
+  sidecar.on('error', (error) => {
+    hotkeys.reset()
+    tray.setState('idle')
+    if (error.code === 'too_short' || error.code === 'no_speech') {
+      overlay.hide()
+      sendToAll('overlay:state', 'hidden')
+    } else {
+      sendToAll('overlay:state', 'error', error.message)
+      setTimeout(() => {
+        overlay.hide()
+        sendToAll('overlay:state', 'hidden')
+      }, 3000)
+    }
+    sendToAll('dictation:error', error)
+  })
+
+  sidecar.on('status', (status) => {
+    sendToAll('engine:status', status)
+  })
+
+  ipcMain.handle('engine:requestStatus', () => sidecar.send('engine.status'))
+
+  app.on('before-quit', () => {
+    globalThis.localflowQuitting = true
+    hotkeys.stop()
+    sidecar.stop()
+  })
+  app.on('window-all-closed', () => {
+    // Tray app: windows close but the app keeps running.
+  })
+
+  hotkeys.start()
+  try {
+    await sidecar.start()
+  } catch (err) {
+    console.error('[main] sidecar failed to start', err)
+    tray.setState('error')
+  }
+}

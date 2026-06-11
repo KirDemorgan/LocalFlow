@@ -1,0 +1,25 @@
+[project]
+name = "localflow-engine"
+version = "0.1.0"
+description = "LocalFlow speech engine sidecar"
+requires-python = ">=3.12,<3.14"
+dependencies = [
+    "websockets>=13.0",
+    "pydantic>=2.8",
+    "numpy>=1.26",
+    "sounddevice>=0.5",
+    "faster-whisper>=1.1.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0", "pytest-asyncio>=0.24"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["localflow_engine*"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"

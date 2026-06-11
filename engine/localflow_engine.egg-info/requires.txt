@@ -1,0 +1,9 @@
+websockets>=13.0
+pydantic>=2.8
+numpy>=1.26
+sounddevice>=0.5
+faster-whisper>=1.1.0
+
+[dev]
+pytest>=8.0
+pytest-asyncio>=0.24

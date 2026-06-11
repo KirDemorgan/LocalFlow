@@ -1,0 +1,13 @@
+Metadata-Version: 2.4
+Name: localflow-engine
+Version: 0.1.0
+Summary: LocalFlow speech engine sidecar
+Requires-Python: <3.14,>=3.12
+Requires-Dist: websockets>=13.0
+Requires-Dist: pydantic>=2.8
+Requires-Dist: numpy>=1.26
+Requires-Dist: sounddevice>=0.5
+Requires-Dist: faster-whisper>=1.1.0
+Provides-Extra: dev
+Requires-Dist: pytest>=8.0; extra == "dev"
+Requires-Dist: pytest-asyncio>=0.24; extra == "dev"
