@@ -1,6 +1,7 @@
 node_modules/
 out/
 tmp/
+docs/NEXT_SESSION.md
 dist/
 .venv/
 __pycache__/

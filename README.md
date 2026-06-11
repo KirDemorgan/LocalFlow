@@ -14,8 +14,6 @@
 
 *Read this in [Russian / по-русски](README.ru.md).*
 
-![LocalFlow demo](docs/screenshots/demo.gif)
-
 ## Why
 
 [Wispr Flow](https://wisprflow.ai) nailed the UX of voice dictation — but it is cloud-based and subscription-only. LocalFlow reproduces that experience entirely offline:
@@ -43,16 +41,6 @@
 ```
 
 Electron UI + Python sidecar (faster-whisper, llama.cpp). Models run on NVIDIA GPU when available, CPU otherwise — selected automatically.
-
-## Screenshots
-
-| Recording overlay | Model manager |
-|---|---|
-| ![Overlay](docs/screenshots/overlay-recording.png) | ![Models](docs/screenshots/models-download.png) |
-
-| Home | Dictionary |
-|---|---|
-| ![Home](docs/screenshots/home.png) | ![Dictionary](docs/screenshots/dictionary.png) |
 
 ## Installation
 
@@ -88,12 +76,14 @@ npm ci && npm run build && npx electron .
 
 | Model | Purpose | Size | Notes |
 |---|---|---|---|
-| Whisper Large v3 Turbo | speech-to-text | ~1.6 GB | recommended, good ru/en code-switching |
+| Qwen3-ASR 1.7B | speech-to-text | ~2.5 GB | recommended on GPU: best ru/en code-switching, built-in punctuation, dictionary terms biased right in ASR |
+| Qwen3-ASR 0.6B | speech-to-text | ~1.0 GB | lighter Qwen3-ASR for weaker hardware |
+| Whisper Large v3 Turbo | speech-to-text | ~1.6 GB | recommended on CPU, good ru/en code-switching |
 | Whisper Medium / Small | speech-to-text | 1.5 / 0.5 GB | for weaker hardware |
 | Qwen3 1.7B | formatting | ~1.1 GB | punctuation, paragraphs, spoken commands |
 | Qwen3 4B | formatting | ~2.5 GB | better Russian punctuation |
 
-Planned: **Qwen3-ASR** (state-of-the-art open ASR, native code-switching) and **GigaAM-v3** (best pure-Russian quality).
+Qwen3-ASR runs on a bundled llama.cpp runtime (downloaded once, ~260 MB). Planned: **GigaAM-v3** (best pure-Russian quality).
 
 ## Privacy
 
@@ -103,7 +93,7 @@ Planned: **Qwen3-ASR** (state-of-the-art open ASR, native code-switching) and **
 
 ## Status & roadmap
 
-Active development. Done: core dictation, model manager, LLM formatting, dictionary. Next: settings UI, history search, onboarding, installers, macOS port, streaming preview, Qwen3-ASR / GigaAM-v3 engines. Details: [docs/TZ.md](docs/TZ.md) (Russian).
+Active development. Done: core dictation, model manager, Qwen3-ASR engine, LLM formatting, dictionary, settings UI, history, onboarding. Next: GigaAM-v3 engine, installers, macOS port, streaming preview. Details: [docs/TZ.md](docs/TZ.md) (Russian).
 
 ## License
 
