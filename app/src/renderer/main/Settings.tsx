@@ -100,11 +100,50 @@ function Toggle({
   onChange: (v: boolean) => void
 }): React.JSX.Element {
   return (
-    <label style={{ ...rowLabel, cursor: 'pointer' }}>
+    <div style={rowLabel}>
       {label}
-      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
-    </label>
+      <button
+        role="switch"
+        aria-checked={checked}
+        onClick={() => onChange(!checked)}
+        style={{
+          ...switchTrack,
+          background: checked ? '#7c5cff' : '#3a3654'
+        }}
+      >
+        <span
+          style={{
+            ...switchKnob,
+            transform: checked ? 'translateX(18px)' : 'translateX(0)'
+          }}
+        />
+      </button>
+    </div>
   )
+}
+
+const switchTrack: React.CSSProperties = {
+  position: 'relative',
+  width: 44,
+  height: 26,
+  borderRadius: 13,
+  border: 'none',
+  padding: 0,
+  cursor: 'pointer',
+  transition: 'background 0.2s ease',
+  flexShrink: 0
+}
+const switchKnob: React.CSSProperties = {
+  position: 'absolute',
+  top: 3,
+  left: 3,
+  width: 20,
+  height: 20,
+  borderRadius: 10,
+  background: '#ffffff',
+  boxShadow: '0 1px 3px rgba(0,0,0,0.4)',
+  transition: 'transform 0.2s ease',
+  display: 'block'
 }
 
 const card: React.CSSProperties = {
