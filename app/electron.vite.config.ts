@@ -11,6 +11,11 @@ export default defineConfig({
   },
   renderer: {
     plugins: [react()],
+    server: {
+      // Node 17+ may resolve localhost to ::1 only, while electron loads the
+      // renderer over 127.0.0.1 — pin the dev server to IPv4.
+      host: '127.0.0.1'
+    },
     build: {
       rollupOptions: {
         input: {

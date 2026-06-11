@@ -15,8 +15,20 @@ function rendererUrl(page: 'overlay' | 'main'): { url?: string; file?: string } 
 
 function load(win: BrowserWindow, page: 'overlay' | 'main'): void {
   const target = rendererUrl(page)
-  if (target.url) void win.loadURL(target.url)
-  else if (target.file) void win.loadFile(target.file)
+  if (target.url) {
+    // In dev mode electron can start before the vite server accepts
+    // connections; retry instead of leaving a blank window.
+    let attempts = 0
+    win.webContents.on('did-fail-load', () => {
+      if (target.url && attempts < 20 && !win.isDestroyed()) {
+        attempts += 1
+        setTimeout(() => void win.loadURL(target.url as string), 500)
+      }
+    })
+    void win.loadURL(target.url)
+  } else if (target.file) {
+    void win.loadFile(target.file)
+  }
 }
 
 export function createOverlayWindow(): BrowserWindow {
