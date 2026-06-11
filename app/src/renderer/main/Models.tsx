@@ -52,6 +52,11 @@ export function Models(): React.JSX.Element {
 
   return (
     <div>
+      <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 12 }}>
+        <button style={btn} onClick={() => window.localflow.openModelsFolder()}>
+          📂 Открыть папку моделей
+        </button>
+      </div>
       {error && (
         <div style={errorBox} onClick={() => setError(null)}>
           ⚠ {error} <span style={{ opacity: 0.6 }}>(клик — скрыть)</span>
@@ -80,6 +85,11 @@ export function Models(): React.JSX.Element {
                 {m.state === 'not_downloaded' && (
                   <button style={btn} onClick={() => window.localflow.downloadModel(m.id)}>
                     Скачать
+                  </button>
+                )}
+                {m.state === 'downloading' && (
+                  <button style={btn} onClick={() => window.localflow.cancelDownload(m.id)}>
+                    Отменить
                   </button>
                 )}
                 {m.state === 'downloaded' && (

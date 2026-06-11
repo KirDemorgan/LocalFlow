@@ -8,10 +8,8 @@ from __future__ import annotations
 
 import json
 import shutil
-import threading
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable
 
 from ..config import models_dir
 
@@ -66,34 +64,13 @@ def downloaded_bytes(spec: ModelSpec) -> int:
     return sum(f.stat().st_size for f in repo.rglob("*") if f.is_file())
 
 
-def download(spec: ModelSpec, progress_cb: Callable[[int, int], None],
-             poll_interval: float = 0.5) -> Path:
-    """Blocking download with progress polling; call from a worker thread.
-    progress_cb(bytes_done, bytes_total) is invoked every poll_interval."""
+def download_blocking(model_id: str) -> None:
+    """Runs in a separate process so a download can be cancelled by
+    terminating it; huggingface_hub resumes partial files on retry."""
     from huggingface_hub import snapshot_download
 
-    done = threading.Event()
-    error: list[BaseException] = []
-    result: list[str] = []
-
-    def worker() -> None:
-        try:
-            result.append(snapshot_download(spec.repo_id,
-                                            cache_dir=str(models_dir())))
-        except BaseException as exc:
-            error.append(exc)
-        finally:
-            done.set()
-
-    t = threading.Thread(target=worker, daemon=True)
-    t.start()
-    while not done.wait(timeout=poll_interval):
-        progress_cb(downloaded_bytes(spec), spec.size_bytes)
-    t.join()
-    if error:
-        raise error[0]
-    progress_cb(spec.size_bytes, spec.size_bytes)
-    return Path(result[0])
+    spec = load_specs()[model_id]
+    snapshot_download(spec.repo_id, cache_dir=str(models_dir()))
 
 
 def delete(spec: ModelSpec) -> None:

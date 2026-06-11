@@ -1,4 +1,6 @@
-import { app, BrowserWindow, ipcMain } from 'electron'
+import { app, BrowserWindow, ipcMain, shell } from 'electron'
+import { join } from 'path'
+import { mkdirSync } from 'fs'
 import { Sidecar } from './sidecar'
 import { HotkeyService } from './hotkeys'
 import { TrayController } from './tray'
@@ -123,6 +125,15 @@ async function bootstrap(): Promise<void> {
   ipcMain.on('models:delete', (_e, modelId: string) =>
     sidecar.send('model.delete', { model_id: modelId })
   )
+  ipcMain.on('models:cancelDownload', (_e, modelId: string) =>
+    sidecar.send('model.download.cancel', { model_id: modelId })
+  )
+  ipcMain.on('models:openFolder', () => {
+    // Must match models_dir() in engine/localflow_engine/config.py
+    const dir = join(app.getPath('appData'), 'LocalFlow', 'models')
+    mkdirSync(dir, { recursive: true })
+    void shell.openPath(dir)
+  })
 
   app.on('before-quit', () => {
     globalThis.localflowQuitting = true

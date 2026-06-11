@@ -41,7 +41,7 @@ class EngineServer:
         self._ws = None
         self._loop: asyncio.AbstractEventLoop | None = None
         self._last_level_sent = 0.0
-        self._downloading: set[str] = set()
+        self._downloads: dict[str, object] = {}
 
     async def load_model(self) -> None:
         self.state = "loading"
@@ -111,6 +111,8 @@ class EngineServer:
                              id_=message.id)
         elif message.type == "model.download":
             asyncio.ensure_future(self._download_model(message.payload["model_id"]))
+        elif message.type == "model.download.cancel":
+            self._cancel_download(message.payload["model_id"])
         elif message.type == "model.activate":
             asyncio.ensure_future(self._activate_model(message.payload["model_id"]))
         elif message.type == "model.delete":
@@ -121,7 +123,7 @@ class EngineServer:
     def _model_list(self) -> list[dict]:
         models = []
         for spec in registry.load_specs().values():
-            if spec.id in self._downloading:
+            if spec.id in self._downloads:
                 state = "downloading"
             elif spec.id == self.config.asr_model and self.state == "ready":
                 state = "active"
@@ -140,30 +142,37 @@ class EngineServer:
         await self._send("model.list", {"models": self._model_list()})
 
     async def _download_model(self, model_id: str) -> None:
+        import multiprocessing as mp
+
         spec = registry.load_specs().get(model_id)
-        if spec is None or model_id in self._downloading:
+        if spec is None or model_id in self._downloads:
             return
-        self._downloading.add(model_id)
+        proc = mp.Process(target=registry.download_blocking, args=(model_id,),
+                          daemon=True)
+        proc.start()
+        self._downloads[model_id] = proc
         await self._broadcast_models()
-        loop = asyncio.get_running_loop()
-
-        def on_progress(done: int, total: int) -> None:
-            payload = DownloadProgressPayload(
-                model_id=model_id, percent=min(100.0, done / total * 100),
-                bytes_done=done, bytes_total=total)
-            loop.call_soon_threadsafe(
-                lambda: asyncio.ensure_future(
-                    self._send("download.progress", payload)))
-
         try:
-            await asyncio.to_thread(registry.download, spec, on_progress)
-        except Exception as exc:
-            log.exception("download failed: %s", model_id)
-            await self._send("model.error",
-                             {"model_id": model_id, "message": str(exc)})
+            while proc.is_alive():
+                await asyncio.sleep(0.5)
+                done = registry.downloaded_bytes(spec)
+                await self._send("download.progress", DownloadProgressPayload(
+                    model_id=model_id,
+                    percent=min(100.0, done / spec.size_bytes * 100),
+                    bytes_done=done, bytes_total=spec.size_bytes))
+            cancelled = proc.exitcode is not None and proc.exitcode < 0
+            if proc.exitcode != 0 and not cancelled:
+                await self._send("model.error", {
+                    "model_id": model_id,
+                    "message": f"download failed (exit {proc.exitcode})"})
         finally:
-            self._downloading.discard(model_id)
+            self._downloads.pop(model_id, None)
         await self._broadcast_models()
+
+    def _cancel_download(self, model_id: str) -> None:
+        proc = self._downloads.get(model_id)
+        if proc is not None:
+            proc.terminate()  # type: ignore[attr-defined]
 
     async def _activate_model(self, model_id: str) -> None:
         if self.state in ("recording", "processing"):
@@ -184,7 +193,7 @@ class EngineServer:
 
     async def _delete_model(self, model_id: str) -> None:
         spec = registry.load_specs().get(model_id)
-        if spec is None or model_id in self._downloading:
+        if spec is None or model_id in self._downloads:
             return
         if model_id == self.config.asr_model:
             await self._send("model.error", {
