@@ -14,7 +14,7 @@ from .audio import Recorder, duration_sec
 from .config import EngineConfig
 from .formatter import dictionary as dictionary_enforcer
 from .formatter import guard
-from .formatter.rules import apply_basic_rules
+from .formatter.rules import apply_basic_rules, polish
 from .models import registry
 from .protocol import (
     DictationErrorPayload,
@@ -148,6 +148,17 @@ class EngineServer:
         elif message.type == "dictionary.remove":
             self.storage.remove_term(message.payload["term"])
             await self._send("dictionary.list", {"terms": self.storage.list_terms()})
+        elif message.type == "history.list":
+            await self._send("history.list", {
+                "dictations": self.storage.list_dictations(
+                    query=message.payload.get("query", ""),
+                    limit=message.payload.get("limit", 100))}, id_=message.id)
+        elif message.type == "history.delete":
+            self.storage.delete_dictation(message.payload["dictation_id"])
+        elif message.type == "history.clear":
+            self.storage.clear_dictations()
+        elif message.type == "stats.get":
+            await self._send("stats.get", self.storage.stats(), id_=message.id)
         else:
             log.warning("unknown message type: %s", message.type)
 
@@ -355,7 +366,7 @@ class EngineServer:
                     raw, dictionary=vocabulary,
                     remove_fillers=self.config.remove_fillers)
                 if candidate and guard.is_acceptable(raw_for_guard, candidate):
-                    formatted = candidate
+                    formatted = polish(candidate)
                 else:
                     guard_fallback = True
                     log.warning("guard rejected LLM output (%d -> %d chars)",

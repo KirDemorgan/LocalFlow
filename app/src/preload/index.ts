@@ -30,6 +30,16 @@ const api = {
   onDictionaryList: (cb: (terms: unknown[]) => void) => {
     ipcRenderer.on('dict:list', (_e, terms: unknown[]) => cb(terms))
   },
+  getSettings: (): Promise<unknown> => ipcRenderer.invoke('settings:get'),
+  setSettings: (partial: object): Promise<unknown> => ipcRenderer.invoke('settings:set', partial),
+  captureHotkey: (): Promise<unknown> => ipcRenderer.invoke('settings:captureHotkey'),
+  onAppConfig: (cb: (config: unknown) => void) => {
+    ipcRenderer.on('app:config', (_e, config: unknown) => cb(config))
+  },
+  listHistory: (query: string): Promise<unknown[]> => ipcRenderer.invoke('history:list', query),
+  deleteDictation: (id: number) => ipcRenderer.send('history:delete', id),
+  clearHistory: () => ipcRenderer.send('history:clear'),
+  getStats: (): Promise<unknown> => ipcRenderer.invoke('stats:get'),
   onModelList: (cb: (models: unknown[]) => void) => {
     ipcRenderer.on('models:list', (_e, models: unknown[]) => cb(models))
   },

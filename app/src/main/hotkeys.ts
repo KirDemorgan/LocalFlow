@@ -24,16 +24,38 @@ export class HotkeyService extends EventEmitter {
   private pressedAt = 0
   private paused = false
 
+  private captureResolve: ((keycode: number) => void) | null = null
+
   start(): void {
     uIOhook.on('keydown', (e) => {
+      if (this.captureResolve) {
+        if (e.keycode !== UiohookKey.Escape) {
+          this.captureResolve(e.keycode)
+        }
+        this.captureResolve = null
+        return
+      }
       if (this.paused) return
       if (e.keycode === this.keycode) this.onKeyDown()
       else if (e.keycode === UiohookKey.Escape) this.onEscape()
     })
     uIOhook.on('keyup', (e) => {
-      if (!this.paused && e.keycode === this.keycode) this.onKeyUp()
+      if (!this.paused && !this.captureResolve && e.keycode === this.keycode) this.onKeyUp()
     })
     uIOhook.start()
+  }
+
+  /** Resolve with the next pressed key (for the settings UI); Esc cancels. */
+  captureNext(timeoutMs = 10_000): Promise<number | null> {
+    return new Promise((resolve) => {
+      this.captureResolve = (code) => resolve(code)
+      setTimeout(() => {
+        if (this.captureResolve) {
+          this.captureResolve = null
+          resolve(null)
+        }
+      }, timeoutMs)
+    })
   }
 
   setKeycode(keycode: number): void {

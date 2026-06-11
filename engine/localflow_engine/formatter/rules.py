@@ -8,9 +8,19 @@ _SENTENCE_END = (".", "!", "?", "…", ":", ";")
 
 def apply_basic_rules(text: str) -> str:
     text = " ".join(text.split())
+    return polish(text)
+
+
+def polish(text: str) -> str:
+    """Capitalize the first letter and ensure terminal punctuation without
+    touching inner whitespace (paragraphs from the LLM must survive)."""
+    text = text.strip()
     if not text:
         return text
-    text = text[0].upper() + text[1:]
+    for i, ch in enumerate(text):
+        if ch.isalpha():
+            text = text[:i] + ch.upper() + text[i + 1:]
+            break
     if not text.endswith(_SENTENCE_END):
         text += "."
     return text

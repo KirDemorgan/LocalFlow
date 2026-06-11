@@ -6,7 +6,7 @@ import { HotkeyService } from './hotkeys'
 import { TrayController } from './tray'
 import { Win32Inserter } from './inserter/win32'
 import { createMainWindow, createOverlayWindow, positionOverlay } from './windows'
-import type { TextInserter } from './inserter/types'
+import { loadConfig, saveConfig, keycodeLabel } from './config'
 
 const gotLock = app.requestSingleInstanceLock()
 if (!gotLock) {
@@ -21,7 +21,19 @@ async function bootstrap(): Promise<void> {
 
   const sidecar = new Sidecar()
   const hotkeys = new HotkeyService()
-  const inserter: TextInserter = new Win32Inserter()
+  const inserter = new Win32Inserter()
+
+  let config = loadConfig()
+
+  const applyConfig = (): void => {
+    hotkeys.setKeycode(config.hotkeyKeycode)
+    inserter.restoreClipboard = config.restoreClipboard
+    sidecar.send('config.update', {
+      remove_fillers: config.removeFillers,
+      language: config.language
+    })
+    sendToAll('app:config', config)
+  }
 
   const overlay = createOverlayWindow()
   const mainWindow = createMainWindow()
@@ -111,7 +123,33 @@ async function bootstrap(): Promise<void> {
   sidecar.on('downloadProgress', (p) => sendToAll('models:progress', p))
   sidecar.on('modelError', (e) => sendToAll('models:error', e))
 
+  sidecar.on('connected', () => applyConfig())
+
   ipcMain.handle('engine:requestStatus', () => sidecar.send('engine.status'))
+  ipcMain.handle('settings:get', () => config)
+  ipcMain.handle('settings:set', (_e, partial: Record<string, unknown>) => {
+    config = { ...config, ...partial }
+    saveConfig(config)
+    applyConfig()
+    return config
+  })
+  ipcMain.handle('settings:captureHotkey', async () => {
+    const keycode = await hotkeys.captureNext()
+    if (keycode === null) return null
+    config = { ...config, hotkeyKeycode: keycode, hotkeyLabel: keycodeLabel(keycode) }
+    saveConfig(config)
+    applyConfig()
+    return { keycode, label: config.hotkeyLabel }
+  })
+  ipcMain.handle('history:list', async (_e, query: string) => {
+    const response = await sidecar.request('history.list', { query: query ?? '' })
+    return response.dictations
+  })
+  ipcMain.on('history:delete', (_e, id: number) =>
+    sidecar.send('history.delete', { dictation_id: id })
+  )
+  ipcMain.on('history:clear', () => sidecar.send('history.clear'))
+  ipcMain.handle('stats:get', () => sidecar.request('stats.get'))
   ipcMain.handle('models:list', async () => {
     const response = await sidecar.request('model.list')
     return response.models

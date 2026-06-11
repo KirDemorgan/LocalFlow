@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import sqlite3
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from .config import app_data_dir
@@ -101,5 +101,71 @@ class Storage:
         self._conn.execute("DELETE FROM dictionary WHERE term = ?", (term,))
         self._conn.commit()
 
+    def list_dictations(self, *, query: str = "", limit: int = 100) -> list[dict]:
+        if query.strip():
+            fts_query = " ".join(f'"{w}"*' for w in query.split())
+            rows = self._conn.execute(
+                """SELECT d.id, d.created_at, d.formatted_text, d.language,
+                          d.duration_sec, d.words, d.wpm, d.app_name,
+                          d.guard_fallback, d.asr_ms, d.fmt_ms
+                   FROM dictations_fts f JOIN dictations d ON d.id = f.rowid
+                   WHERE dictations_fts MATCH ? ORDER BY d.id DESC LIMIT ?""",
+                (fts_query, limit)).fetchall()
+        else:
+            rows = self._conn.execute(
+                """SELECT id, created_at, formatted_text, language, duration_sec,
+                          words, wpm, app_name, guard_fallback, asr_ms, fmt_ms
+                   FROM dictations ORDER BY id DESC LIMIT ?""",
+                (limit,)).fetchall()
+        keys = ("id", "created_at", "formatted_text", "language", "duration_sec",
+                "words", "wpm", "app_name", "guard_fallback", "asr_ms", "fmt_ms")
+        return [dict(zip(keys, r)) for r in rows]
+
+    def delete_dictation(self, dictation_id: int) -> None:
+        self._conn.execute(
+            "INSERT INTO dictations_fts(dictations_fts, rowid, formatted_text) "
+            "SELECT 'delete', id, formatted_text FROM dictations WHERE id = ?",
+            (dictation_id,))
+        self._conn.execute("DELETE FROM dictations WHERE id = ?", (dictation_id,))
+        self._conn.commit()
+
+    def clear_dictations(self) -> None:
+        self._conn.execute("DELETE FROM dictations")
+        self._conn.execute(
+            "INSERT INTO dictations_fts(dictations_fts) VALUES ('rebuild')")
+        self._conn.commit()
+
+    def stats(self) -> dict:
+        row = self._conn.execute(
+            """SELECT COALESCE(SUM(words), 0),
+                      COALESCE(SUM(CASE WHEN date(created_at) = date('now')
+                                        THEN words END), 0),
+                      COALESCE(SUM(CASE WHEN created_at >= datetime('now', '-7 days')
+                                        THEN words END), 0),
+                      COALESCE(AVG(CASE WHEN duration_sec > 1 THEN wpm END), 0),
+                      COUNT(*)
+               FROM dictations""").fetchone()
+        days = [r[0] for r in self._conn.execute(
+            "SELECT DISTINCT date(created_at) FROM dictations "
+            "ORDER BY 1 DESC LIMIT 366").fetchall()]
+        return {
+            "words_total": row[0], "words_today": row[1], "words_week": row[2],
+            "avg_wpm": round(row[3], 1), "dictations_total": row[4],
+            "streak_days": _streak(days),
+        }
+
     def close(self) -> None:
         self._conn.close()
+
+
+def _streak(day_strings: list[str], today: date | None = None) -> int:
+    """Consecutive days with >= 1 dictation, counting back from today or
+    yesterday (an empty today does not break yesterday's streak)."""
+    days = {date.fromisoformat(d) for d in day_strings}
+    today = today or datetime.now().date()
+    current = today if today in days else today - timedelta(days=1)
+    streak = 0
+    while current in days:
+        streak += 1
+        current -= timedelta(days=1)
+    return streak

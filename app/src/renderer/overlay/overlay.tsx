@@ -5,7 +5,10 @@ type OverlayState = 'hidden' | 'recording' | 'processing' | 'error'
 
 const BAR_COUNT = 32
 
+let soundsEnabled = true
+
 function playTone(freq: number, durationMs: number, volume = 0.06): void {
+  if (!soundsEnabled) return
   const ctx = new AudioContext()
   const osc = ctx.createOscillator()
   const gain = ctx.createGain()
@@ -77,6 +80,9 @@ function App(): React.JSX.Element {
     })
     window.localflow.onAudioLevel((rms) => {
       levelRef.current = rms
+    })
+    window.localflow.onAppConfig((c) => {
+      soundsEnabled = (c as { soundsEnabled: boolean }).soundsEnabled
     })
   }, [])
 

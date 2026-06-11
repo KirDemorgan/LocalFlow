@@ -4,7 +4,7 @@ import logging
 import re
 from pathlib import Path
 
-from .prompt import build_system_prompt
+from .prompt import FEW_SHOT, build_system_prompt
 
 log = logging.getLogger("localflow.formatter")
 
@@ -38,15 +38,21 @@ class LlmFormatter:
         if self._llm is None:
             raise RuntimeError("formatter model not loaded")
         input_tokens = len(self._llm.tokenize(raw.encode("utf-8")))
+        messages: list[dict] = [
+            {"role": "system",
+             "content": build_system_prompt(dictionary, remove_fillers)},
+        ]
+        for shot_user, shot_assistant in FEW_SHOT:
+            messages.append({"role": "user", "content": shot_user})
+            messages.append({"role": "assistant", "content": shot_assistant})
+        messages.append({"role": "user", "content": f"<<<\n{raw}\n>>>"})
         response = self._llm.create_chat_completion(
-            messages=[
-                {"role": "system",
-                 "content": build_system_prompt(dictionary, remove_fillers)},
-                {"role": "user", "content": raw},
-            ],
-            temperature=0.2,
+            messages=messages,
+            temperature=0.0,
             max_tokens=input_tokens * 2 + 128,
         )
         text = response["choices"][0]["message"]["content"] or ""
         text = _THINK_RE.sub("", text).strip()
-        return text
+        if text.startswith("<<<"):
+            text = text.strip("<>").strip()
+        return text.removesuffix(">>>").strip()

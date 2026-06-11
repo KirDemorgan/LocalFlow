@@ -1,7 +1,25 @@
 """Formatter prompt, docs/TZ.md §5.2. Versioned: bump PROMPT_VERSION on every
 change and re-run eval/run_eval.py before merging."""
 
-PROMPT_VERSION = 1
+PROMPT_VERSION = 4
+
+# Two compact demonstrations teach a small model far more reliably than
+# rules alone: transliteration fixes, filler/self-correction removal, a
+# question that stays a question, list commands and paragraph breaks.
+FEW_SHOT: list[tuple[str, str]] = [
+    (
+        "<<<\nну посмотри как бы логи постгреса точнее докера и скажи мне "
+        "как поднять кубер на новой тачке\n>>>",
+        "Посмотри логи docker и скажи мне, как поднять Kubernetes на новой "
+        "тачке.",
+    ),
+    (
+        "<<<\nпервое купить молоко с новой строки второе забрать посылку "
+        "вечером идём в кино потом надо позвонить маме и обсудить выходные\n>>>",
+        "1. Купить молоко.\n2. Забрать посылку.\n\nВечером идём в кино. "
+        "Потом надо позвонить маме и обсудить выходные.",
+    ),
+]
 
 SYSTEM_PROMPT = """Ты — модуль форматирования диктовки. Тебе дают сырой текст распознанной речи.
 Верни ТОЛЬКО отформатированный текст, без пояснений, без markdown-обёрток.
