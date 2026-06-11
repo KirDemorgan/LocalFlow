@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
+import { Models } from './Models'
 
 interface EngineStatus {
   device: 'cuda' | 'cpu'
@@ -21,7 +22,10 @@ interface DictationError {
   message: string
 }
 
+type Tab = 'home' | 'models'
+
 function App(): React.JSX.Element {
+  const [tab, setTab] = useState<Tab>('home')
   const [status, setStatus] = useState<EngineStatus | null>(null)
   const [dictations, setDictations] = useState<Dictation[]>([])
   const [lastError, setLastError] = useState<DictationError | null>(null)
@@ -48,6 +52,19 @@ function App(): React.JSX.Element {
         длинную запись, повторный тап останавливает, <kbd style={kbd}>Esc</kbd> отменяет.
       </p>
 
+      <div style={{ display: 'flex', gap: 4, marginBottom: 20 }}>
+        <button style={tab === 'home' ? tabActive : tabBtn} onClick={() => setTab('home')}>
+          Главная
+        </button>
+        <button style={tab === 'models' ? tabActive : tabBtn} onClick={() => setTab('models')}>
+          Модели
+        </button>
+      </div>
+
+      {tab === 'models' && <Models />}
+
+      {tab === 'home' && (
+        <>
       <div style={card}>
         <h3 style={h3}>Движок</h3>
         {status ? (
@@ -84,6 +101,8 @@ function App(): React.JSX.Element {
           </div>
         ))}
       </div>
+        </>
+      )}
     </div>
   )
 }
@@ -110,6 +129,20 @@ const kbd: React.CSSProperties = {
   borderRadius: 4,
   padding: '1px 6px',
   fontSize: 12
+}
+const tabBtn: React.CSSProperties = {
+  background: 'transparent',
+  color: '#9b96b8',
+  border: 'none',
+  borderRadius: 8,
+  padding: '8px 16px',
+  fontSize: 14,
+  cursor: 'pointer'
+}
+const tabActive: React.CSSProperties = {
+  ...tabBtn,
+  background: '#2a2740',
+  color: '#eceaf5'
 }
 
 createRoot(document.getElementById('root')!).render(<App />)

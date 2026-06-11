@@ -1,0 +1,34 @@
+{
+  "models": [
+    {
+      "id": "whisper-large-v3-turbo",
+      "name": "Whisper Large v3 Turbo",
+      "description": "Рекомендуется. Хорошо держит русско-английскую смесь, быстрая на GPU.",
+      "engine": "faster_whisper",
+      "repo_id": "deepdml/faster-whisper-large-v3-turbo-ct2",
+      "size_bytes": 1700000000,
+      "languages": "ru, en + 97",
+      "min_device": "cpu"
+    },
+    {
+      "id": "whisper-small",
+      "name": "Whisper Small",
+      "description": "Лёгкая и быстрая, черновое качество. Для слабого железа.",
+      "engine": "faster_whisper",
+      "repo_id": "Systran/faster-whisper-small",
+      "size_bytes": 500000000,
+      "languages": "ru, en + 97",
+      "min_device": "cpu"
+    },
+    {
+      "id": "whisper-medium",
+      "name": "Whisper Medium",
+      "description": "Компромисс качества и скорости для CPU.",
+      "engine": "faster_whisper",
+      "repo_id": "Systran/faster-whisper-medium",
+      "size_bytes": 1500000000,
+      "languages": "ru, en + 97",
+      "min_device": "cpu"
+    }
+  ]
+}

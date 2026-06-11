@@ -16,7 +16,20 @@ const api = {
   onEngineStatus: (cb: (status: unknown) => void) => {
     ipcRenderer.on('engine:status', (_e, status: unknown) => cb(status))
   },
-  requestEngineStatus: () => ipcRenderer.invoke('engine:requestStatus')
+  requestEngineStatus: () => ipcRenderer.invoke('engine:requestStatus'),
+  listModels: (): Promise<unknown[]> => ipcRenderer.invoke('models:list'),
+  downloadModel: (id: string) => ipcRenderer.send('models:download', id),
+  activateModel: (id: string) => ipcRenderer.send('models:activate', id),
+  deleteModel: (id: string) => ipcRenderer.send('models:delete', id),
+  onModelList: (cb: (models: unknown[]) => void) => {
+    ipcRenderer.on('models:list', (_e, models: unknown[]) => cb(models))
+  },
+  onDownloadProgress: (cb: (progress: unknown) => void) => {
+    ipcRenderer.on('models:progress', (_e, p: unknown) => cb(p))
+  },
+  onModelError: (cb: (error: unknown) => void) => {
+    ipcRenderer.on('models:error', (_e, err: unknown) => cb(err))
+  }
 }
 
 contextBridge.exposeInMainWorld('localflow', api)

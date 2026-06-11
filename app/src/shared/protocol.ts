@@ -43,6 +43,32 @@ export const EngineStatusSchema = z.object({
 })
 export type EngineStatus = z.infer<typeof EngineStatusSchema>
 
+export const ModelInfoSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  description: z.string(),
+  languages: z.string(),
+  size_bytes: z.number(),
+  state: z.enum(['not_downloaded', 'downloading', 'downloaded', 'active'])
+})
+export type ModelInfo = z.infer<typeof ModelInfoSchema>
+
+export const ModelListSchema = z.object({ models: z.array(ModelInfoSchema) })
+
+export const DownloadProgressSchema = z.object({
+  model_id: z.string(),
+  percent: z.number(),
+  bytes_done: z.number(),
+  bytes_total: z.number()
+})
+export type DownloadProgress = z.infer<typeof DownloadProgressSchema>
+
+export const ModelErrorSchema = z.object({
+  model_id: z.string(),
+  message: z.string()
+})
+export type ModelError = z.infer<typeof ModelErrorSchema>
+
 export function wireMsg(type: string, payload: object = {}, id?: string): string {
   return JSON.stringify({ type, id, payload })
 }

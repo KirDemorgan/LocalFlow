@@ -36,6 +36,23 @@ class EngineConfig(BaseModel):
             return self.device
         return "cuda" if _cuda_available() else "cpu"
 
+    @classmethod
+    def load(cls) -> "EngineConfig":
+        path = _config_path()
+        if path.exists():
+            try:
+                return cls.model_validate_json(path.read_text(encoding="utf-8"))
+            except Exception:
+                pass
+        return cls()
+
+    def save(self) -> None:
+        _config_path().write_text(self.model_dump_json(indent=2), encoding="utf-8")
+
+
+def _config_path() -> Path:
+    return app_data_dir() / "engine_config.json"
+
 
 def _cuda_available() -> bool:
     try:

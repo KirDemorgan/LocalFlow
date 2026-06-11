@@ -13,10 +13,11 @@ from .asr.base import AsrEngine
 from .audio import Recorder, duration_sec
 from .config import EngineConfig
 from .formatter.rules import apply_basic_rules
-from .models.registry import create_engine
+from .models import registry
 from .protocol import (
     DictationErrorPayload,
     DictationResultPayload,
+    DownloadProgressPayload,
     EngineStatusPayload,
     Message,
     msg,
@@ -40,6 +41,7 @@ class EngineServer:
         self._ws = None
         self._loop: asyncio.AbstractEventLoop | None = None
         self._last_level_sent = 0.0
+        self._downloading: set[str] = set()
 
     async def load_model(self) -> None:
         self.state = "loading"
@@ -56,13 +58,13 @@ class EngineServer:
     def _create_engine_with_fallback(self) -> AsrEngine:
         if self.device == "cuda":
             try:
-                engine = create_engine(self.config.asr_model, "cuda")
+                engine = registry.create_engine(self.config.asr_model, "cuda")
                 engine.transcribe(_warmup_audio())
                 return engine
             except Exception:
                 log.exception("CUDA init failed, falling back to CPU")
                 self.device = "cpu"
-        return create_engine(self.config.asr_model, "cpu")
+        return registry.create_engine(self.config.asr_model, "cpu")
 
     async def handle(self, ws) -> None:
         first = json.loads(await ws.recv())
@@ -104,8 +106,93 @@ class EngineServer:
         elif message.type == "dictation.annotate":
             self.storage.annotate_app(message.payload["dictation_id"],
                                       message.payload["app_name"])
+        elif message.type == "model.list":
+            await self._send("model.list", {"models": self._model_list()},
+                             id_=message.id)
+        elif message.type == "model.download":
+            asyncio.ensure_future(self._download_model(message.payload["model_id"]))
+        elif message.type == "model.activate":
+            asyncio.ensure_future(self._activate_model(message.payload["model_id"]))
+        elif message.type == "model.delete":
+            await self._delete_model(message.payload["model_id"])
         else:
             log.warning("unknown message type: %s", message.type)
+
+    def _model_list(self) -> list[dict]:
+        models = []
+        for spec in registry.load_specs().values():
+            if spec.id in self._downloading:
+                state = "downloading"
+            elif spec.id == self.config.asr_model and self.state == "ready":
+                state = "active"
+            elif registry.is_downloaded(spec):
+                state = "downloaded"
+            else:
+                state = "not_downloaded"
+            models.append({
+                "id": spec.id, "name": spec.name,
+                "description": spec.description, "languages": spec.languages,
+                "size_bytes": spec.size_bytes, "state": state,
+            })
+        return models
+
+    async def _broadcast_models(self) -> None:
+        await self._send("model.list", {"models": self._model_list()})
+
+    async def _download_model(self, model_id: str) -> None:
+        spec = registry.load_specs().get(model_id)
+        if spec is None or model_id in self._downloading:
+            return
+        self._downloading.add(model_id)
+        await self._broadcast_models()
+        loop = asyncio.get_running_loop()
+
+        def on_progress(done: int, total: int) -> None:
+            payload = DownloadProgressPayload(
+                model_id=model_id, percent=min(100.0, done / total * 100),
+                bytes_done=done, bytes_total=total)
+            loop.call_soon_threadsafe(
+                lambda: asyncio.ensure_future(
+                    self._send("download.progress", payload)))
+
+        try:
+            await asyncio.to_thread(registry.download, spec, on_progress)
+        except Exception as exc:
+            log.exception("download failed: %s", model_id)
+            await self._send("model.error",
+                             {"model_id": model_id, "message": str(exc)})
+        finally:
+            self._downloading.discard(model_id)
+        await self._broadcast_models()
+
+    async def _activate_model(self, model_id: str) -> None:
+        if self.state in ("recording", "processing"):
+            await self._send("model.error", {
+                "model_id": model_id,
+                "message": "cannot switch model while dictating"})
+            return
+        if model_id == self.config.asr_model and self.state == "ready":
+            return
+        old_engine, self.engine = self.engine, None
+        if old_engine is not None:
+            old_engine.unload()
+        self.config = self.config.model_copy(update={"asr_model": model_id})
+        await self.load_model()
+        if self.state == "ready":
+            self.config.save()
+        await self._broadcast_models()
+
+    async def _delete_model(self, model_id: str) -> None:
+        spec = registry.load_specs().get(model_id)
+        if spec is None or model_id in self._downloading:
+            return
+        if model_id == self.config.asr_model:
+            await self._send("model.error", {
+                "model_id": model_id,
+                "message": "cannot delete the active model"})
+            return
+        await asyncio.to_thread(registry.delete, spec)
+        await self._broadcast_models()
 
     async def _start_recording(self) -> None:
         if self.state != "ready" or self.engine is None:
@@ -221,7 +308,6 @@ async def amain() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--port", type=int, required=True)
     parser.add_argument("--token", required=True)
-    parser.add_argument("--asr-model", default="whisper-large-v3-turbo")
     args = parser.parse_args()
 
     logging.basicConfig(level=logging.INFO,
@@ -229,7 +315,7 @@ async def amain() -> None:
 
     import websockets
 
-    server = EngineServer(EngineConfig(asr_model=args.asr_model), args.token)
+    server = EngineServer(EngineConfig.load(), args.token)
     async with websockets.serve(server.handle, "127.0.0.1", args.port):
         log.info("listening on ws://127.0.0.1:%d", args.port)
         await server.load_model()

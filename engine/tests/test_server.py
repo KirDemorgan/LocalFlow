@@ -115,6 +115,20 @@ async def test_too_short_recording(server_port, monkeypatch):
     await ws.close()
 
 
+async def test_model_list(server_port):
+    port, _ = server_port
+    ws = await _connect(port)
+    await ws.send(json.dumps({"type": "model.list", "id": "42", "payload": {}}))
+    reply = await _recv_until(ws, "model.list")
+    assert reply.id == "42"
+    models = reply.payload["models"]
+    assert len(models) >= 3
+    assert {m["id"] for m in models} >= {"whisper-small", "whisper-large-v3-turbo"}
+    for m in models:
+        assert m["state"] in ("not_downloaded", "downloading", "downloaded", "active")
+    await ws.close()
+
+
 def test_basic_rules():
     assert apply_basic_rules("привет мир") == "Привет мир."
     assert apply_basic_rules("  hello   world  ") == "Hello world."

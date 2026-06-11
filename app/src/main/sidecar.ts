@@ -12,10 +12,16 @@ import {
   DictationResultSchema,
   DictationErrorSchema,
   AudioLevelSchema,
+  ModelListSchema,
+  DownloadProgressSchema,
+  ModelErrorSchema,
   wireMsg,
   type EngineStatus,
   type DictationResult,
-  type DictationError
+  type DictationError,
+  type ModelInfo,
+  type DownloadProgress,
+  type ModelError
 } from '../shared/protocol'
 
 const PING_INTERVAL_MS = 5_000
@@ -27,6 +33,9 @@ export interface SidecarEvents {
   result: (result: DictationResult) => void
   error: (error: DictationError) => void
   level: (rms: number) => void
+  modelList: (models: ModelInfo[]) => void
+  downloadProgress: (progress: DownloadProgress) => void
+  modelError: (error: ModelError) => void
   connected: () => void
   disconnected: () => void
 }
@@ -44,6 +53,8 @@ export class Sidecar extends EventEmitter {
   private lastPong = 0
   private pingTimer: NodeJS.Timeout | null = null
   private stopped = false
+  private nextRequestId = 1
+  private pending = new Map<string, (payload: Record<string, unknown>) => void>()
 
   async start(): Promise<void> {
     this.stopped = false
@@ -110,10 +121,24 @@ export class Sidecar extends EventEmitter {
       console.warn('[sidecar] bad message', raw.slice(0, 200))
       return
     }
-    const { type, payload } = parsed.data
+    const { type, id, payload } = parsed.data
+    if (id && this.pending.has(id)) {
+      this.pending.get(id)!(payload)
+      this.pending.delete(id)
+      return
+    }
     switch (type) {
       case 'pong':
         this.lastPong = Date.now()
+        break
+      case 'model.list':
+        this.emit('modelList', ModelListSchema.parse(payload).models)
+        break
+      case 'download.progress':
+        this.emit('downloadProgress', DownloadProgressSchema.parse(payload))
+        break
+      case 'model.error':
+        this.emit('modelError', ModelErrorSchema.parse(payload))
         break
       case 'engine.status':
         this.emit('status', EngineStatusSchema.parse(payload))
@@ -148,6 +173,25 @@ export class Sidecar extends EventEmitter {
     } else {
       console.warn(`[sidecar] cannot send ${type}: not connected`)
     }
+  }
+
+  request(type: string, payload: object = {}, timeoutMs = 10_000): Promise<Record<string, unknown>> {
+    return new Promise((resolve, reject) => {
+      if (this.ws?.readyState !== WebSocket.OPEN) {
+        reject(new Error(`sidecar not connected`))
+        return
+      }
+      const id = String(this.nextRequestId++)
+      const timer = setTimeout(() => {
+        this.pending.delete(id)
+        reject(new Error(`request ${type} timed out`))
+      }, timeoutMs)
+      this.pending.set(id, (response) => {
+        clearTimeout(timer)
+        resolve(response)
+      })
+      this.ws.send(wireMsg(type, payload, id))
+    })
   }
 
   private restart(): void {

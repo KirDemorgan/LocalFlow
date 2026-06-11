@@ -105,7 +105,24 @@ async function bootstrap(): Promise<void> {
     sendToAll('engine:status', status)
   })
 
+  sidecar.on('modelList', (models) => sendToAll('models:list', models))
+  sidecar.on('downloadProgress', (p) => sendToAll('models:progress', p))
+  sidecar.on('modelError', (e) => sendToAll('models:error', e))
+
   ipcMain.handle('engine:requestStatus', () => sidecar.send('engine.status'))
+  ipcMain.handle('models:list', async () => {
+    const response = await sidecar.request('model.list')
+    return response.models
+  })
+  ipcMain.on('models:download', (_e, modelId: string) =>
+    sidecar.send('model.download', { model_id: modelId })
+  )
+  ipcMain.on('models:activate', (_e, modelId: string) =>
+    sidecar.send('model.activate', { model_id: modelId })
+  )
+  ipcMain.on('models:delete', (_e, modelId: string) =>
+    sidecar.send('model.delete', { model_id: modelId })
+  )
 
   app.on('before-quit', () => {
     globalThis.localflowQuitting = true
