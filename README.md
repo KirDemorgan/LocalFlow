@@ -1,4 +1,9 @@
-# LocalFlow
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.svg">
+    <img src="assets/logo.svg" alt="LocalFlow" width="420">
+  </picture>
+</p>
 
 > Local-first voice dictation with smart formatting. Hold a key, speak, release — polished text appears at your cursor in any app. No cloud, no subscription, your voice never leaves your machine.
 

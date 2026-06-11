@@ -10,7 +10,8 @@ export const AppConfigSchema = z.object({
   soundsEnabled: z.boolean().default(true),
   restoreClipboard: z.boolean().default(true),
   removeFillers: z.boolean().default(true),
-  language: z.enum(['auto', 'ru', 'en']).default('auto')
+  language: z.enum(['auto', 'ru', 'en']).default('auto'),
+  onboardingDone: z.boolean().default(false)
 })
 export type AppConfig = z.infer<typeof AppConfigSchema>
 

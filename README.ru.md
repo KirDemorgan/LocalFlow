@@ -1,4 +1,9 @@
-# LocalFlow
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.svg">
+    <img src="assets/logo.svg" alt="LocalFlow" width="420">
+  </picture>
+</p>
 
 > Локальная голосовая диктовка с умным форматированием. Зажал клавишу, сказал, отпустил — готовый текст появляется у курсора в любом приложении. Без облака и подписок: голос не покидает твой компьютер.
 

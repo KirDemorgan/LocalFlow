@@ -10,7 +10,8 @@
     "build": "electron-vite build",
     "start": "electron-vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "package": "electron-vite build && electron-builder"
+    "icons": "node scripts/render-icons.mjs",
+    "package": "npm run icons && electron-vite build && electron-builder"
   },
   "dependencies": {
     "koffi": "^2.9.0",
@@ -19,6 +20,7 @@
     "zod": "^3.23.8"
   },
   "devDependencies": {
+    "@resvg/resvg-js": "^2.6.2",
     "@types/node": "^22.5.0",
     "@types/react": "^18.3.0",
     "@types/react-dom": "^18.3.0",

@@ -190,6 +190,10 @@ async function bootstrap(): Promise<void> {
     // Tray app: windows close but the app keeps running.
   })
 
+  if (!config.onboardingDone) {
+    mainWindow.webContents.once('did-finish-load', () => mainWindow.show())
+  }
+
   hotkeys.start()
   try {
     await sidecar.start()

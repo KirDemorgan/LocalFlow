@@ -4,6 +4,7 @@ import { Models } from './Models'
 import { Dictionary } from './Dictionary'
 import { History } from './History'
 import { Settings } from './Settings'
+import { Onboarding } from './Onboarding'
 
 interface Stats {
   words_total: number
@@ -41,6 +42,7 @@ function App(): React.JSX.Element {
   const [status, setStatus] = useState<EngineStatus | null>(null)
   const [stats, setStats] = useState<Stats | null>(null)
   const [hotkeyLabel, setHotkeyLabel] = useState('F9')
+  const [onboardingDone, setOnboardingDone] = useState<boolean | null>(null)
   const [dictations, setDictations] = useState<Dictation[]>([])
   const [lastError, setLastError] = useState<DictationError | null>(null)
 
@@ -62,11 +64,27 @@ function App(): React.JSX.Element {
     })
     window.localflow.onAppConfig((c) => setHotkeyLabel((c as { hotkeyLabel: string }).hotkeyLabel))
     void window.localflow.requestEngineStatus()
-    void window.localflow.getSettings().then((c) => {
-      setHotkeyLabel((c as { hotkeyLabel: string }).hotkeyLabel)
+    void window.localflow.getSettings().then((raw) => {
+      const c = raw as { hotkeyLabel: string; onboardingDone: boolean }
+      setHotkeyLabel(c.hotkeyLabel)
+      setOnboardingDone(c.onboardingDone)
     })
     refreshStats()
   }, [])
+
+  if (onboardingDone === false) {
+    return (
+      <div style={{ padding: 32 }}>
+        <Onboarding
+          hotkeyLabel={hotkeyLabel}
+          onDone={() => {
+            void window.localflow.setSettings({ onboardingDone: true })
+            setOnboardingDone(true)
+          }}
+        />
+      </div>
+    )
+  }
 
   return (
     <div style={{ padding: 32, maxWidth: 760, margin: '0 auto' }}>
