@@ -1,6 +1,6 @@
 """Model catalog: registry.json + download/activate/delete with progress.
 
-Qwen3-ASR and GigaAM-v3 engines from docs/TZ.md §4.2 plug in here later:
+The GigaAM-v3 engine from docs/TZ.md §4.2 plugs in here later:
 add a registry.json entry and an `engine` branch in create_engine().
 """
 
@@ -81,6 +81,10 @@ def download_blocking(model_id: str) -> None:
     spec = load_specs()[model_id]
     snapshot_download(spec.repo_id, cache_dir=str(models_dir()),
                       allow_patterns=_allow_patterns(spec))
+    if spec.engine == "qwen3_asr":
+        from ..asr import llama_runtime
+
+        llama_runtime.ensure_server()
 
 
 def delete(spec: ModelSpec) -> None:
@@ -113,6 +117,19 @@ def create_engine(model_id: str, device: str):
             compute_type=compute_type,
             download_root=str(models_dir()),
         )
+        return engine
+    if spec.engine == "qwen3_asr":
+        if device == "cuda":
+            from ..config import enable_cuda_dlls
+
+            enable_cuda_dlls()
+        from ..asr.qwen3_asr import Qwen3AsrEngine
+
+        snapshot = local_snapshot(spec)
+        if snapshot is None:
+            raise RuntimeError(f"model not downloaded: {model_id}")
+        engine = Qwen3AsrEngine(model_id)
+        engine.load(snapshot, device)
         return engine
     raise ValueError(f"unknown engine: {spec.engine}")
 

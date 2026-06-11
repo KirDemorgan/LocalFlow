@@ -1,9 +1,31 @@
 {
   "models": [
     {
+      "id": "qwen3-asr-1.7b",
+      "name": "Qwen3-ASR 1.7B",
+      "description": "Рекомендуется для GPU. Лучшее качество русско-английской смеси (code-switching), пунктуация из коробки, словарь попадает прямо в распознавание.",
+      "engine": "qwen3_asr",
+      "repo_id": "ggml-org/Qwen3-ASR-1.7B-GGUF",
+      "file_pattern": "*Q8_0.gguf",
+      "size_bytes": 2520744288,
+      "languages": "ru, en + 28",
+      "min_device": "cpu"
+    },
+    {
+      "id": "qwen3-asr-0.6b",
+      "name": "Qwen3-ASR 0.6B",
+      "description": "Лёгкая версия Qwen3-ASR для CPU и слабого железа. Качество ниже 1.7B, но те же языки и словарь в распознавании.",
+      "engine": "qwen3_asr",
+      "repo_id": "ggml-org/Qwen3-ASR-0.6B-GGUF",
+      "file_pattern": "*Q8_0.gguf",
+      "size_bytes": 1019141728,
+      "languages": "ru, en + 28",
+      "min_device": "cpu"
+    },
+    {
       "id": "whisper-large-v3-turbo",
       "name": "Whisper Large v3 Turbo",
-      "description": "Рекомендуется. Хорошо держит русско-английскую смесь, быстрая на GPU.",
+      "description": "Проверенный fallback. Хорошо держит русско-английскую смесь, быстрая на GPU.",
       "engine": "faster_whisper",
       "repo_id": "deepdml/faster-whisper-large-v3-turbo-ct2",
       "size_bytes": 1700000000,
