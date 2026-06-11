@@ -3,10 +3,10 @@ import { uIOhook, UiohookKey } from 'uiohook-napi'
 
 const HOLD_THRESHOLD_MS = 300
 
-type RecState = 'idle' | 'pressed' | 'hold_recording' | 'toggle_recording'
+type RecState = 'idle' | 'held' | 'toggle_recording'
 
 export interface HotkeyEvents {
-  start: (mode: 'hold' | 'toggle') => void
+  start: () => void
   stop: () => void
   cancel: () => void
 }
@@ -18,8 +18,10 @@ export declare interface HotkeyService {
 
 export class HotkeyService extends EventEmitter {
   private state: RecState = 'idle'
-  private keycode: number = UiohookKey.CtrlRight
-  private holdTimer: NodeJS.Timeout | null = null
+  // TODO: до M4 (настройки) хоткей задаётся здесь. F9 — временно для теста,
+  // у пользователя нет правого Ctrl.
+  private keycode: number = UiohookKey.F9
+  private pressedAt = 0
   private paused = false
 
   start(): void {
@@ -45,49 +47,38 @@ export class HotkeyService extends EventEmitter {
   /** Engine finished (result or error) — back to idle. */
   reset(): void {
     this.state = 'idle'
-    this.clearHoldTimer()
   }
 
+  // Recording starts on keydown immediately — no first-syllable loss and no
+  // visible delay. Release timing only decides how it stops: a short tap
+  // keeps recording until the next tap (toggle), a long hold stops on keyup.
   private onKeyDown(): void {
     if (this.state === 'idle') {
-      this.state = 'pressed'
-      this.holdTimer = setTimeout(() => {
-        if (this.state === 'pressed') {
-          this.state = 'hold_recording'
-          this.emit('start', 'hold')
-        }
-      }, HOLD_THRESHOLD_MS)
+      this.state = 'held'
+      this.pressedAt = Date.now()
+      this.emit('start')
     } else if (this.state === 'toggle_recording') {
+      this.state = 'idle'
+      this.emit('stop')
+    }
+    // 'held': OS key repeat, ignore
+  }
+
+  private onKeyUp(): void {
+    if (this.state !== 'held') return
+    if (Date.now() - this.pressedAt < HOLD_THRESHOLD_MS) {
+      this.state = 'toggle_recording'
+    } else {
       this.state = 'idle'
       this.emit('stop')
     }
   }
 
-  private onKeyUp(): void {
-    switch (this.state) {
-      case 'pressed':
-        this.clearHoldTimer()
-        this.state = 'toggle_recording'
-        this.emit('start', 'toggle')
-        break
-      case 'hold_recording':
-        this.state = 'idle'
-        this.emit('stop')
-        break
-    }
-  }
-
   private onEscape(): void {
-    if (this.state === 'hold_recording' || this.state === 'toggle_recording') {
+    if (this.state === 'held' || this.state === 'toggle_recording') {
       this.state = 'idle'
-      this.clearHoldTimer()
       this.emit('cancel')
     }
-  }
-
-  private clearHoldTimer(): void {
-    if (this.holdTimer) clearTimeout(this.holdTimer)
-    this.holdTimer = null
   }
 
   stop(): void {

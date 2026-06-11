@@ -221,7 +221,7 @@ async def amain() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--port", type=int, required=True)
     parser.add_argument("--token", required=True)
-    parser.add_argument("--asr-model", default="whisper-small")
+    parser.add_argument("--asr-model", default="whisper-large-v3-turbo")
     args = parser.parse_args()
 
     logging.basicConfig(level=logging.INFO,

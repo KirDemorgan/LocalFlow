@@ -44,7 +44,7 @@ function App(): React.JSX.Element {
     <div style={{ padding: 32, maxWidth: 760, margin: '0 auto' }}>
       <h1 style={{ fontSize: 22, marginBottom: 4 }}>LocalFlow</h1>
       <p style={{ color: '#9b96b8', marginTop: 0 }}>
-        Зажми <kbd style={kbd}>Right Ctrl</kbd> — говори — отпусти. Короткий тап включает
+        Зажми <kbd style={kbd}>F9</kbd> — говори — отпусти. Короткий тап включает
         длинную запись, повторный тап останавливает, <kbd style={kbd}>Esc</kbd> отменяет.
       </p>
 

@@ -38,14 +38,20 @@ async function bootstrap(): Promise<void> {
     }
   }
 
-  let lastDictationApp: string | null = null
-
-  hotkeys.on('start', (mode) => {
-    lastDictationApp = inserter.getActiveAppName()
+  // The overlay window stays visible (transparent, click-through) the whole
+  // time: showing a hidden window takes long enough to feel laggy.
+  overlay.webContents.once('did-finish-load', () => {
     positionOverlay(overlay)
     overlay.showInactive()
+  })
+
+  let lastDictationApp: string | null = null
+
+  hotkeys.on('start', () => {
+    lastDictationApp = inserter.getActiveAppName()
+    positionOverlay(overlay)
     sendToAll('overlay:state', 'recording')
-    sidecar.send('recording.start', { mode })
+    sidecar.send('recording.start')
     tray.setState('recording')
   })
 
@@ -57,18 +63,16 @@ async function bootstrap(): Promise<void> {
 
   hotkeys.on('cancel', () => {
     sidecar.send('recording.cancel')
-    overlay.hide()
     sendToAll('overlay:state', 'hidden')
     tray.setState('idle')
   })
 
   sidecar.on('level', (rms) => {
-    if (overlay.isVisible()) overlay.webContents.send('overlay:level', rms)
+    overlay.webContents.send('overlay:level', rms)
   })
 
   sidecar.on('result', (result) => {
     hotkeys.reset()
-    overlay.hide()
     sendToAll('overlay:state', 'hidden')
     tray.setState('idle')
     void inserter
@@ -89,14 +93,10 @@ async function bootstrap(): Promise<void> {
     hotkeys.reset()
     tray.setState('idle')
     if (error.code === 'too_short' || error.code === 'no_speech') {
-      overlay.hide()
       sendToAll('overlay:state', 'hidden')
     } else {
       sendToAll('overlay:state', 'error', error.message)
-      setTimeout(() => {
-        overlay.hide()
-        sendToAll('overlay:state', 'hidden')
-      }, 3000)
+      setTimeout(() => sendToAll('overlay:state', 'hidden'), 3000)
     }
     sendToAll('dictation:error', error)
   })

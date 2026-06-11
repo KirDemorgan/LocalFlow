@@ -23,7 +23,7 @@ def models_dir() -> Path:
 
 
 class EngineConfig(BaseModel):
-    asr_model: str = "whisper-small"
+    asr_model: str = "whisper-large-v3-turbo"
     fmt_model: str | None = None
     device: str = "auto"          # auto | cuda | cpu
     language: str = "auto"        # auto | ru | en
