@@ -1,0 +1,61 @@
+# Release pipeline: build installers on tag push (v*) and attach them to a
+# GitHub Release. macOS artifacts are unsigned until we add certificates
+# (docs/TZ.md §12); engine bundling (PyInstaller) is the M5 milestone and may
+# need hidden-import tweaks on first runs.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - os: windows-latest
+            builder_args: --win
+            artifact_glob: app/dist/*.exe
+          - os: macos-latest
+            builder_args: --mac
+            artifact_glob: app/dist/*.dmg
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          cache: pip
+
+      - name: Bundle engine (PyInstaller)
+        working-directory: engine
+        run: |
+          pip install -e . pyinstaller
+          pyinstaller run_engine.py --onedir --name localflow-engine --noconfirm `
+            --collect-all faster_whisper --collect-all llama_cpp `
+            --collect-all ctranslate2 --collect-all sounddevice
+        shell: pwsh
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: Build app and installer
+        working-directory: app
+        run: |
+          npm ci
+          npm run build
+          npx electron-builder ${{ matrix.builder_args }} --publish never
+
+      - name: Attach to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ matrix.artifact_glob }}
+          draft: true
+          generate_release_notes: true

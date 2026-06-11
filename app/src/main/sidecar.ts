@@ -222,7 +222,8 @@ export class Sidecar extends EventEmitter {
 
 function resolveEngineCommand(): { command: string; args: string[]; cwd: string } {
   if (app.isPackaged) {
-    const exe = join(process.resourcesPath, 'engine', 'localflow-engine.exe')
+    const exeName = process.platform === 'win32' ? 'localflow-engine.exe' : 'localflow-engine'
+    const exe = join(process.resourcesPath, 'engine', exeName)
     return { command: exe, args: [], cwd: join(process.resourcesPath, 'engine') }
   }
   const engineDir = join(app.getAppPath(), '..', 'engine')
